@@ -76,8 +76,10 @@ type Author struct {
 
 // TopicDetailResponse 主题详情响应
 type TopicDetailResponse struct {
-	Topic    Topic     `json:"topic"`
-	Comments []Comment `json:"comments"`
+	Topic         Topic     `json:"topic"`
+	Comments      []Comment `json:"comments"`
+	AnswerContent string    `json:"answer_content,omitempty"` // Q&A topic answer body
+	AnswerAuthor  Author    `json:"answer_author,omitempty"`  // Q&A topic answer author
 }
 
 // Comment 评论

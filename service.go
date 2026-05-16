@@ -210,7 +210,9 @@ func (s *ZsxqService) GetTopicDetail(ctx context.Context, topicID string) (*Topi
 			RewardCount:  detail.Topic.RewardCount,
 			Digested:     detail.Topic.Digested,
 		},
-		Comments: comments,
+		Comments:      comments,
+		AnswerContent: detail.AnswerContent,
+		AnswerAuthor:  Author(detail.AnswerAuthor),
 	}, nil
 }
 
