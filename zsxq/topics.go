@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"os"
 	"regexp"
 	"strconv"
 	"strings"
@@ -14,7 +15,55 @@ import (
 	"github.com/go-rod/rod"
 	"github.com/go-rod/rod/lib/proto"
 	"github.com/sirupsen/logrus"
+
+	"github.com/Tangc/zsxq-mcp/configs"
 )
+
+type fileCookie struct {
+	Name   string `json:"name"`
+	Value  string `json:"value"`
+	Domain string `json:"domain"`
+	Path   string `json:"path"`
+}
+
+func loadFileCookies(path string) ([]*proto.NetworkCookie, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, fmt.Errorf("读取 cookie 文件失败: %w", err)
+	}
+	var raw []fileCookie
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return nil, fmt.Errorf("解析 cookie 文件失败: %w", err)
+	}
+	out := make([]*proto.NetworkCookie, 0, len(raw))
+	for _, c := range raw {
+		out = append(out, &proto.NetworkCookie{
+			Name:   c.Name,
+			Value:  c.Value,
+			Domain: c.Domain,
+			Path:   c.Path,
+		})
+	}
+	if len(out) == 0 {
+		return nil, fmt.Errorf("cookie 文件为空")
+	}
+	return out, nil
+}
+
+func (t *TopicsAction) effectiveCookies() ([]*proto.NetworkCookie, error) {
+	if path := configs.GetCookiesFromFile(); path != "" {
+		return loadFileCookies(path)
+	}
+	currentURL := t.page.MustInfo().URL
+	if !strings.Contains(currentURL, "zsxq.com") {
+		if err := t.page.Navigate(ZsxqBaseURL); err != nil {
+			return nil, fmt.Errorf("导航到知识星球失败: %w", err)
+		}
+		t.page.WaitLoad()
+		time.Sleep(1 * time.Second)
+	}
+	return t.page.Cookies([]string{"https://api.zsxq.com"})
+}
 
 // API 基础 URL
 const ZsxqAPIBaseURL = "https://api.zsxq.com/v2"
@@ -87,22 +136,7 @@ func NewTopicsAction(page *rod.Page) *TopicsAction {
 func (t *TopicsAction) GetTopicsList(ctx context.Context, groupID string) ([]Topic, error) {
 	logrus.Infof("获取星球 %s 的主题列表", groupID)
 
-	// 首先确保在知识星球域名下（用于获取 cookies）
-	currentURL := t.page.MustInfo().URL
-	if !strings.Contains(currentURL, "zsxq.com") {
-		err := t.page.Navigate(ZsxqBaseURL)
-		if err != nil {
-			return nil, fmt.Errorf("导航到知识星球失败: %w", err)
-		}
-		err = t.page.WaitLoad()
-		if err != nil {
-			return nil, fmt.Errorf("等待页面加载失败: %w", err)
-		}
-		time.Sleep(1 * time.Second)
-	}
-
-	// 从浏览器获取 cookies
-	cookies, err := t.page.Cookies([]string{"https://api.zsxq.com"})
+	cookies, err := t.effectiveCookies()
 	if err != nil {
 		logrus.Warnf("获取 cookies 失败: %v，尝试回退到 DOM 解析", err)
 		return t.getTopicsFromDOM(ctx, groupID)
@@ -469,18 +503,7 @@ type APIComment struct {
 func (t *TopicsAction) GetTopicDetail(ctx context.Context, topicID string) (*TopicDetail, error) {
 	logrus.Infof("获取主题详情: %s", topicID)
 
-	// 确保在知识星球域名下（用于获取 cookies）
-	currentURL := t.page.MustInfo().URL
-	if !strings.Contains(currentURL, "zsxq.com") {
-		if err := t.page.Navigate(ZsxqBaseURL); err != nil {
-			return nil, fmt.Errorf("导航到知识星球失败: %w", err)
-		}
-		t.page.WaitLoad()
-		time.Sleep(1 * time.Second)
-	}
-
-	// 获取 cookies
-	cookies, err := t.page.Cookies([]string{"https://api.zsxq.com"})
+	cookies, err := t.effectiveCookies()
 	if err != nil {
 		return nil, fmt.Errorf("获取 cookies 失败: %w", err)
 	}
@@ -756,18 +779,7 @@ func (t *TopicsAction) getComments() ([]Comment, error) {
 func (t *TopicsAction) SearchTopics(ctx context.Context, groupID, keyword string) ([]Topic, error) {
 	logrus.Infof("搜索星球 %s 中的主题: %s", groupID, keyword)
 
-	// 确保在知识星球域名下（用于获取 cookies）
-	currentURL := t.page.MustInfo().URL
-	if !strings.Contains(currentURL, "zsxq.com") {
-		if err := t.page.Navigate(ZsxqBaseURL); err != nil {
-			return nil, fmt.Errorf("导航到知识星球失败: %w", err)
-		}
-		t.page.WaitLoad()
-		time.Sleep(1 * time.Second)
-	}
-
-	// 获取 cookies
-	cookies, err := t.page.Cookies([]string{"https://api.zsxq.com"})
+	cookies, err := t.effectiveCookies()
 	if err != nil {
 		logrus.Warnf("获取 cookies 失败: %v，尝试 DOM 解析", err)
 		return t.searchTopicsFromDOM(ctx, groupID, keyword)

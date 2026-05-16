@@ -47,3 +47,7 @@ qrcode*.png
 
 # Cookies (sensitive data)
 cookies/*.json
+
+# Local runtime artifacts (binaries / logs)
+bin/
+logs/
